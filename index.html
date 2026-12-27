@@ -85,63 +85,78 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;back
     <div class="signature">Haitham Aouadi</div>
   </footer>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<div id="qrGenerator" aria-hidden="true" style="position:absolute;left:-99999px;top:-99999px"></div>
 <script>
 (() => {
   const qrImage = document.getElementById('profileQr');
   const status = document.getElementById('qrStatus');
   const downloadButton = document.querySelector('.qr-download');
+  const generator = document.getElementById('qrGenerator');
   let qrDataUrl = '';
 
-  function currentPublicPageUrl() {
-    // On GitHub Pages this is the exact public URL of this card.
-    // A local file:// address is not usable by other phones.
-    return window.location.href.split('#')[0];
+  function setStatus(message) {
+    if (status) status.textContent = message;
   }
 
-  async function createProfileQR() {
-    if (!qrImage || !downloadButton) return;
+  function createProfileQR() {
+    if (!qrImage || !downloadButton || !generator) return;
 
-    const pageUrl = currentPublicPageUrl();
+    // Use the exact public URL of this page (including GitHub Pages project paths).
+    const pageUrl = window.location.href.split('#')[0];
 
     if (location.protocol === 'file:') {
-      if (status) {
-        status.textContent = 'انشر البطاقة على GitHub Pages أولاً، ثم افتح رابط الموقع لإنشاء QR صالح للهواتف.';
-      }
+      setStatus('انشر البطاقة على GitHub Pages أولاً، ثم افتح رابط الموقع لإنشاء QR صالح للهواتف.');
       downloadButton.setAttribute('aria-disabled', 'true');
       downloadButton.style.opacity = '.55';
       downloadButton.style.pointerEvents = 'none';
       return;
     }
 
+    if (typeof window.QRCode === 'undefined') {
+      setStatus('تعذر تحميل أداة QR. تحقق من اتصال الإنترنت أو من حجب مكتبة CDN.');
+      return;
+    }
+
     try {
-      if (typeof QRCode === 'undefined') {
-        throw new Error('تعذر تحميل مكتبة إنشاء QR');
-      }
-      qrDataUrl = await QRCode.toDataURL(pageUrl, {
-        errorCorrectionLevel: 'H',
-        margin: 2,
+      generator.innerHTML = '';
+      new QRCode(generator, {
+        text: pageUrl,
         width: 600,
-        color: { dark: '#000000', light: '#ffffff' }
+        height: 600,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H
       });
+
+      // QRCode.js renders a canvas (and a fallback image).
+      const canvas = generator.querySelector('canvas');
+      const generatedImage = generator.querySelector('img');
+
+      if (canvas) {
+        qrDataUrl = canvas.toDataURL('image/png');
+      } else if (generatedImage && generatedImage.src) {
+        qrDataUrl = generatedImage.src;
+      } else {
+        throw new Error('لم يتم إنشاء صورة QR');
+      }
+
       qrImage.src = qrDataUrl;
       qrImage.dataset.url = pageUrl;
-      if (status) status.textContent = 'يمسح الرمز لفتح هذه البطاقة مباشرة';
+      setStatus('يمسح الرمز لفتح هذه البطاقة مباشرة');
       downloadButton.removeAttribute('aria-disabled');
       downloadButton.style.opacity = '';
       downloadButton.style.pointerEvents = '';
     } catch (error) {
       console.error(error);
-      if (status) {
-        status.textContent = 'تعذر إنشاء QR. تأكد من اتصال الإنترنت ثم أعد تحميل الصفحة.';
-      }
+      setStatus('حدث خطأ أثناء إنشاء QR. أعد تحميل الصفحة وحاول مجدداً.');
     }
   }
 
   window.downloadQRCode = function(event) {
     if (event) event.preventDefault();
     if (!qrDataUrl) {
-      if (status) status.textContent = 'انتظر حتى يتم إنشاء رمز QR.';
+      setStatus('لم يُنشأ الرمز بعد. تأكد من اتصال الإنترنت ثم أعد تحميل الصفحة.');
       return;
     }
     const link = document.createElement('a');
@@ -152,7 +167,11 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px;back
     link.remove();
   };
 
-  createProfileQR();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', createProfileQR, { once: true });
+  } else {
+    createProfileQR();
+  }
 })();
 </script>
 </body>
